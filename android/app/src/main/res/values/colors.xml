@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 冷启动底色：夜书房木墙（与 Flutter 首帧 backdrop light=0 及 Scaffold 同色）。
+         原生启动页 → Flutter 入场动画的「台灯渐亮」首尾同色，不闪白。 -->
+    <color name="launch_background">#120D09</color>
+</resources>

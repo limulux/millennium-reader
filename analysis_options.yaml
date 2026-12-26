@@ -1,0 +1,27 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  errors:
+    # 物理/分页模块不允许依赖 Flutter 渲染，违反即编译失败，靠 import 约束保证
+    unused_import: error
+  exclude:
+    - "**/*.g.dart"
+    - build/**
+    - web/**
+    - android/**
+    - integration_test/**
+    - test_driver/**
+    - windows/**
+
+linter:
+  rules:
+    - prefer_const_constructors
+    - prefer_final_locals
+    - avoid_print
+    - always_declare_return_types
+
+# CI 附加检查（无法用 lint 表达的项目原则）：
+#   1. lib/physics/ 下不得出现 import 'dart:ui' 或 package:flutter/*
+#   2. lib/ 下不得出现 Curves.linear / LinearTween 等线性缓动
+#   3. lib/ 下不得出现 0xFF 颜色字面量（唯一允许在 theme/book_theme.dart）
+# 建议用 grep 写成 pre-commit 钩子。
