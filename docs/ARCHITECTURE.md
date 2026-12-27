@@ -14,6 +14,9 @@
 | `lib/render` | 书壳、曲面翻页、文字图层、纸面渲染 |
 | `lib/shelf` | 书脊、封面、书架和取书交互 |
 | `lib/audio`、`lib/lighting` | 声音（音效、环境音）与环境光影 |
+| `lib/tts` | 语音引擎：Android / Web 本机 TTS、Edge 云端神经音色、失败回退与原生队列 |
+| `lib/listen` | 听书脚本（分句 + 特征规则匹配）、角色与声线预设、预加载队列、播放控制器 |
+| `lib/features/listen` | 木质收音机听书页、声线台、特征规则编辑、点句匹配面板 |
 | `lib/theme`、`lib/debug`、`lib/perf` | 主题参数、调试开关、性能监测 |
 | `android/`、`windows/`、`web/` | 三端平台工程 |
 | `shaders/ambient_light.frag` | 全屏环境光影着色器 |
@@ -24,6 +27,7 @@
 - **存储**：原生端每本书一个 JSON 记录（`reader_library.json.books/<id>.json`），Web 端整库存 IndexedDB；阅读位置、书签、偏好写入 `SharedPreferences`。修改数据格式时保留旧数据迁移路径（`reader_library.json` 旧格式会自动迁移）。
 - **渲染**：阅读屏幕按字符偏移恢复位置，排版结果交给分页器与 `CustomPainter`；横屏满足宽高条件时配对相邻页面；翻页几何与文字图层分离，翻页时复用静态文字绘图。
 - **状态**：阅读偏好、书库、调试开关由 Riverpod 管理并持久化；设置变更通过主题指纹驱动当前页即时重绘。
+- **听书**：分句、角色与特征规则全部本地计算；朗读默认走 Edge TTS 云端音色，失败自动退回本机 TTS，云端合成结果按 `voice|rate|pitch|text` 缓存到应用缓存目录，预取窗口为当前句 + 后 4 句。
 - **内置样书**：`ReaderLibrary.builtinBooks` 默认为空，仓库不附带任何书籍；把自己的 EPUB 放入 `assets/books/` 并在 `pubspec.yaml` 与 `builtinBooks` 中登记即可启用自动入架。
 
 ## 性能约定

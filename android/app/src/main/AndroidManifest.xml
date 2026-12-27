@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 听书模式：默认用云端神经音色（Edge TTS）合成，连不上会自动退回系统 TTS -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="纸书阅读器"
         android:name="${applicationName}"
@@ -40,6 +42,10 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- Android 11+ 包可见性：听书需要发现并连接系统文字转语音（TTS）引擎 -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE"/>
         </intent>
     </queries>
 </manifest>

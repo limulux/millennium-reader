@@ -6,12 +6,14 @@ class _ReaderTopBar extends StatelessWidget {
     required this.title,
     required this.onExit,
     required this.onSearch,
+    required this.onListen,
     this.compact = false,
   });
   final BookTheme theme;
   final String title;
   final VoidCallback onExit;
   final VoidCallback onSearch;
+  final VoidCallback onListen;
 
   /// 手机横屏：工具栏压薄，给正文多留一行。
   final bool compact;
@@ -47,6 +49,19 @@ class _ReaderTopBar extends StatelessWidget {
                   fontSize: compact ? 11.5 : 12.5,
                   letterSpacing: .8,
                   fontWeight: FontWeight.w500),
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('reader-listen-button'),
+            tooltip: '听书',
+            onPressed: onListen,
+            icon: Icon(Icons.headphones_rounded,
+                color: theme.accent.withValues(alpha: .86),
+                size: compact ? 18 : 20),
+            style: IconButton.styleFrom(
+              minimumSize: compact ? const Size(36, 34) : const Size(42, 42),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),
           ),
           IconButton(

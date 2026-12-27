@@ -1,7 +1,7 @@
 name: paper_book_reader
 description: 极致模拟真实纸质书的阅读 App。真实感优先于功能丰富。
 publish_to: 'none'
-version: 1.0.10+28
+version: 1.0.14+32
 
 environment:
   sdk: ^3.13.0

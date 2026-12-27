@@ -37,6 +37,7 @@ import 'reader_panel.dart';
 import 'reader_index_sheet.dart';
 import 'reader_navigation_sheets.dart';
 import 'reader_ui.dart';
+import '../listen/listen_screen.dart';
 
 part 'reader_control_bars.dart';
 
@@ -464,9 +465,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (chapter < 0 || chapter >= _chapters.length) return;
       setState(() {
         _chapterPosition = chapter;
+        _pageIndex = 0;
         _charOffset = direction < 0 ? _chapter.content.length : 0;
         _signature = '';
       });
+      _turn.pageIndex = 0;
       return;
     }
     setState(() {
@@ -650,9 +653,40 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _turn.reset();
     setState(() {
       _chapterPosition = index;
+      _pageIndex = 0;
       _charOffset = offset.clamp(0, _chapter.content.length);
       _signature = '';
     });
+    _turn.pageIndex = 0;
+  }
+
+  /// 打开听书模式（木质收音机界面）；返回后把阅读页跳到刚才听到的位置。
+  Future<void> _openListen() async {
+    if (_chapters.isEmpty) return;
+    // 直接用当前阅读光标作起点：跨章 / 目录跳转 / 重新分页时 _pages 与 _pageIndex
+    // 可能还停在上一次布局，取 _pages[_pageIndex] 会让听书固定从旧页开始。
+    final startOffset = _charOffset;
+    final startChapter = _chapterPosition;
+    // 进听书前先停环境音，免得和朗读声叠在一起
+    unawaited(ref.read(audioServiceProvider).stopAmbience());
+    final result = await Navigator.of(context).push<ListenPosition>(
+      MaterialPageRoute<ListenPosition>(
+        builder: (_) => ListenScreen(
+          book: widget.book,
+          chapters: _chapters,
+          initialChapter: startChapter,
+          initialOffset: startOffset,
+          onPositionChanged: (chapter, offset) {
+            widget.onPositionChanged?.call(chapter, offset, 0);
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    if (result != null) {
+      _jumpToChapter(result.chapter, result.offset);
+      widget.onPositionChanged?.call(result.chapter, result.offset, 0);
+    }
   }
 
   Future<void> _showIndex(int initialTab) async {
@@ -1254,6 +1288,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                                     '${widget.book.title} · ${_chapter.title}',
                                 onExit: _exit,
                                 onSearch: _showSearch,
+                                onListen: _openListen,
                               ),
                             ),
                           ),
