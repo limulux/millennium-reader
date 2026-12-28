@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../import/book_importer.dart';
 import '../import/epub_importer.dart';
 import '../import/txt_importer.dart';
 import '../layout/layout_types.dart';
@@ -158,38 +159,45 @@ class ReaderLibrary {
     final file = await openFile(acceptedTypeGroups: const [
       XTypeGroup(
         label: '电子书',
-        extensions: ['epub', 'txt'],
-        mimeTypes: ['application/epub+zip', 'text/plain'],
+        extensions: kBookImportExtensions,
+        mimeTypes: [
+          'application/epub+zip',
+          'text/plain',
+          'text/html',
+          'application/xhtml+xml',
+          'text/markdown',
+          'text/x-markdown',
+          'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+          'application/x-fictionbook+xml',
+          'application/rtf',
+          'text/rtf',
+        ],
         uniformTypeIdentifiers: [
           'org.idpf.epub-container',
-          'public.plain-text'
+          'public.plain-text',
+          'public.html',
+          'net.daringfireball.markdown',
+          'org.openxmlformats.wordprocessingml.document',
+          'public.rtf',
         ],
       ),
     ]);
     if (file == null) return null;
     final name = file.name;
-    final lower = name.toLowerCase();
-    if (!lower.endsWith('.epub') && !lower.endsWith('.txt')) {
-      throw const FormatException('请选择 EPUB 或 TXT 文件');
+    if (!isSupportedBookFile(name)) {
+      throw const FormatException(
+          '不支持的文件格式，请选择 $kSupportedFormatsLabel 文件');
     }
     final id = DateTime.now().microsecondsSinceEpoch;
     final bytes = await file.readAsBytes();
-    final fallback = name.substring(0, name.lastIndexOf('.'));
-    late final ParsedBook parsed;
-    Map<int, List<EpubImage>> images = {};
-    Uint8List? declaredCover;
-    if (lower.endsWith('.epub')) {
-      final epub = await compute(_parseEpubInBackground,
-          (bytes: bytes, title: fallback, directory: 'book_$id'));
-      parsed = epub.book;
-      images = epub.chapterImages;
-      declaredCover = epub.cover?.bytes;
-    } else {
-      parsed =
-          await compute(_parseTxtInBackground, (bytes: bytes, title: fallback));
-    }
+    final dot = name.lastIndexOf('.');
+    final fallback = dot > 0 ? name.substring(0, dot) : name;
+    final parsed = await compute(_parseImportInBackground,
+        (bytes: bytes, fileName: name, title: fallback, directory: 'book_$id'));
+    final images = parsed.chapterImages;
+    final declaredCover = parsed.cover?.bytes;
     final chapters = [
-      for (final c in parsed.chapters)
+      for (final c in parsed.book.chapters)
         ChapterData(
             index: c.index,
             title: c.title,
@@ -206,9 +214,9 @@ class ReaderLibrary {
     final entry = LibraryBook(
         BookData(
             id: id,
-            title: parsed.title.isEmpty ? fallback : parsed.title,
-            author: parsed.author.isEmpty ? '未知作者' : parsed.author,
-            totalChars: parsed.totalChars,
+            title: parsed.book.title.isEmpty ? fallback : parsed.book.title,
+            author: parsed.book.author.isEmpty ? '未知作者' : parsed.book.author,
+            totalChars: parsed.book.totalChars,
             coverBytes: declaredCover ?? _coverOf(chapters)),
         chapters);
     await _saveNewEntry(entry);
@@ -385,8 +393,13 @@ Future<ParsedEpub> _parseEpubInBackground(
     parseEpub(input.bytes,
         fallbackTitle: input.title, imageDir: input.directory, inMemory: true);
 
-ParsedBook _parseTxtInBackground(({Uint8List bytes, String title}) input) =>
-    parseTxt(input.bytes, fallbackTitle: input.title);
+Future<ParsedEpub> _parseImportInBackground(
+        ({Uint8List bytes, String fileName, String title, String directory}) input) =>
+    parseBookFile(input.bytes,
+        fileName: input.fileName,
+        fallbackTitle: input.title,
+        imageDir: input.directory,
+        inMemory: true);
 
 String _encodeBookJson(LibraryBook book) =>
     jsonEncode(ReaderLibrary._encode(book));

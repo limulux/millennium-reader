@@ -5,7 +5,7 @@
 
 [![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B?logo=flutter&logoColor=white)](https://flutter.dev)
 [![Platform](https://img.shields.io/badge/平台-Android%20%7C%20Windows%20%7C%20Web-4A6FA5)](#多端支持)
-[![Tests](https://img.shields.io/badge/tests-374%20passed-2E7D32)](#工程质量)
+[![Tests](https://img.shields.io/badge/tests-407%20passed-2E7D32)](#工程质量)
 [![License](https://img.shields.io/badge/license-MIT-C62828)](LICENSE)
 [![Offline](https://img.shields.io/badge/阅读与书架-完全离线-6D4C41)](#它和普通阅读器有什么不一样优点)
 
@@ -27,7 +27,7 @@
 - 读完合上书，书脊**插回书架原位**，顶部续读卡记下你读到了哪里；
 - **阅读与书架完全离线**：不要账号、没有广告、没有统计；网络权限只用于可选的听书云端神经音色（Edge TTS，连不上自动退回手机本机语音，正文不会发给其它服务）。
 
-它支持导入你自己的 **EPUB / TXT** 文件，在 **Android 手机、Windows 电脑和浏览器**上运行。仓库不附带任何受版权保护的书籍，首次启动是空书架，由你导入自己合法拥有的书。
+它支持导入你自己的 **EPUB / TXT / HTML / Markdown / DOCX / FB2 / RTF** 文件，在 **Android 手机、Windows 电脑和浏览器**上运行。仓库不附带任何受版权保护的书籍，首次启动是空书架，由你导入自己合法拥有的书。
 
 ---
 
@@ -92,7 +92,9 @@
 ### 5. 导入与数据
 
 - **EPUB**：解析 OPF、目录、章节、封面与插图；没有封面时生成统一风格的「纸间藏书」默认封面。
-- **TXT**：自动识别编码（UTF-8 / GBK 等），智能切分章节。
+- **TXT**：自动识别编码（UTF-8 / UTF-16 无论有无 BOM / GBK / GB18030 / windows-1251 / windows-1252），智能切分章节。
+- **HTML / XHTML、Markdown、DOCX、FB2、RTF**（1.0.15 新增）：共 7 类 10 个扩展名。HTML / DOCX / FB2 / Markdown 按标题层级切章，没有标题或只有一个标题时回退「第X章」正则切分；RTF 走字节级状态机，按 `\ansicpg` 解码并跳过字体表、图片等控制组；DOCX 兼容中文 Word 的「标题 1 / 标题 2」样式。**新格式只导文字，不带图片与封面**；不支持 MOBI / AZW3 / PDF / CBZ。
+- **编码容错**：整份文件校验 UTF-8，不再只看开头 4KB——GBK 文件前面有很长的英文前言也不会被误判成 UTF-8；UTF-8 正文里只坏了一个字节不会被整本当 GBK；无 BOM 的 UTF-16（以中文为主）也能识别；EPUB / DOCX / FB2 内部的 XML 编码声明与 HTML 的 `<meta charset>` 会按声明解码；约 100 个 HTML 命名实体与数字实体全部还原成字符。
 - **后台解析**：导入与书库解码放在 isolate 里，不卡界面；几十本书冷启动一次批量解码。
 - **本地存储**：原生端每本书一个记录文件，Web 端存 IndexedDB；进度、书签、偏好保存在本地。**没有任何云端同步，也不上传任何数据。**
 
@@ -101,7 +103,7 @@
 | 平台 | 状态 | 操作方式 |
 | --- | --- | --- |
 | **Android** | arm64 APK（minSdk 24 / targetSdk 36） | 触屏：点击左右 28% 翻页、拖动跟手翻页、音量键翻页 |
-| **Windows x64** | 原生桌面版，免安装 exe（1.0.14 已同步听书模式） | 鼠标：点左右 28% / 按住拖动 / 滚轮翻页；键盘：`←` `PageUp` / `→` `PageDown` 翻页，`Esc` 合书；续读卡滚轮切书；纸纹条支持鼠标拖动与滚轮横滑；单实例运行，重复启动会把已有窗口带到前台；听书走云端神经声线（Edge TTS，无本机系统语音） |
+| **Windows x64** | 原生桌面版，免安装 exe（1.0.15 已同步多格式导入，1.0.14 已同步听书模式） | 鼠标：点左右 28% / 按住拖动 / 滚轮翻页；键盘：`←` `PageUp` / `→` `PageDown` 翻页，`Esc` 合书；续读卡滚轮切书；纸纹条支持鼠标拖动与滚轮横滑；单实例运行，重复启动会把已有窗口带到前台；听书走云端神经声线（Edge TTS，无本机系统语音） |
 | **Web** | `flutter run -d chrome` 即可预览 | 与移动端同一套界面，书库存浏览器 IndexedDB |
 
 ---
@@ -118,10 +120,10 @@
 没有账号、没有广告、没有推荐、没有埋点；不用 WebView，不内嵌浏览器内核，翻页与纸面全部用 Flutter Canvas 和着色器自绘。听书是独立模式：默认云端神经音色，失败自动退回本机系统语音（Windows 桌面端没有系统 TTS，仅云端音色，断网会在界面提示原因）。
 
 **4. 为流畅和发热做了大量工程。**  
-每本书独立 `RepaintBoundary`、书脊解析与绘制结果 memo 化、封面离屏烘焙、环境光着色器 18 秒节流、翻页只复用静态文字图层、冷启动入场逐帧限步（单帧步长封顶 34 ms，卡顿不吞动画）。字体子集化把 24.5 MB 的思源宋体压到 4.5 MB，APK 约 38 MB。
+每本书独立 `RepaintBoundary`、书脊解析与绘制结果 memo 化、封面离屏烘焙、环境光着色器 18 秒节流、翻页只复用静态文字图层、冷启动入场逐帧限步（单帧步长封顶 34 ms，卡顿不吞动画）。字体子集化把 24.5 MB 的思源宋体压到 4.5 MB，APK 约 39 MB。
 
 **5. 可验证的工程质量。**  
-374 项自动化测试通过、1 项跳过（分页、断行、翻页物理、手势、横屏、导入、编码、书库、动画、听书分句与特征匹配、预加载队列等），`flutter analyze` 全工程 0 error / 0 warning / 0 info；工程附带设计原则、性能审计与测试文档。
+407 项自动化测试通过、1 项跳过（分页、断行、翻页物理、手势、横屏、EPUB / TXT / HTML / Markdown / DOCX / FB2 / RTF 导入、编码、书库、动画、听书分句与特征匹配、预加载队列等），`flutter analyze` 全工程 0 error / 0 warning / 0 info；工程附带设计原则、性能审计与测试文档。
 
 **6. 细节控。**  
 - 「第 X 部」的十几种写法（`第1部`、`第一部`、`壹`、`Ⅰ`、`①`、`(1)`…）都能识别并规范成书脊上的「第 N 部」，同时不会误伤《1984》《三体》《1Q84》；
@@ -157,8 +159,8 @@
 - **Flutter**（Dart `^3.13.0`，Flutter `>= 3.47.0`），`material_ui` 组件包
 - **状态管理**：`flutter_riverpod`
 - **渲染**：`CustomPainter` + `FragmentShader`（`shaders/ambient_light.frag` 环境光影）、Canvas 曲面翻页、手写投影几何
-- **音频**：`audioplayers`；`archive` + `xml` 解析 EPUB；`gbk_codec` 解码 GBK；`characters` 处理字素；`file_selector` 选文件；`shared_preferences` + `path_provider` 存偏好与书库
-- **测试**：`flutter_test`，374 项通过 / 1 项依赖私人样书的测试自动跳过
+- **音频**：`audioplayers`；`archive` + `xml` 解析 EPUB / DOCX / FB2；`html`（纯 Dart 容错 DOM）解析网页与 XHTML；`gbk_codec` 解码 GBK；`characters` 处理字素；`file_selector` 选文件；`shared_preferences` + `path_provider` 存偏好与书库
+- **测试**：`flutter_test`，407 项通过 / 1 项依赖私人样书的测试自动跳过
 
 ## 目录结构
 
@@ -168,7 +170,7 @@ lib/
 ├── features/
 │   ├── library/             书架页、续读堆叠卡、冷启动入场
 │   └── reader/              阅读页、顶底栏、设置面板、目录/书签/搜索/进度
-├── import/                  EPUB 解析、TXT 编码识别与章节切分
+├── import/                  EPUB / TXT / HTML / Markdown / DOCX / FB2 / RTF 解析、编码识别与章节切分、统一导入入口
 ├── library/                 本地书库、进度、书签、排序与平台存储
 ├── layout/                  避头尾、断行、分页、横屏双页配对
 ├── physics/                 翻页运动状态与释放行为
@@ -184,7 +186,7 @@ android/  windows/  web/     三端平台工程
 assets/                      字体、纸纹/木纹贴图、音效与环境音
 shaders/                     环境光影着色器
 docs/                        架构、构建、桌面版、测试、设计原则与素材来源
-test/                        自动化测试（374 项）
+test/                        自动化测试（407 项）
 tools/                       打包脚本、环境音/纸纹生成脚本、浏览器驱动脚本
 ```
 
@@ -196,7 +198,7 @@ tools/                       打包脚本、环境音/纸纹生成脚本、浏�
 flutter pub get
 flutter run                 # 连接手机或模拟器运行
 flutter run -d chrome       # 浏览器预览
-flutter test                # 374 项测试
+flutter test                # 407 项测试
 flutter analyze             # 静态检查
 ```
 
@@ -219,7 +221,7 @@ flutter build web --release
 
 ## 使用方式
 
-1. 点右下角「导入书籍」（横屏时在顶栏），选择你合法拥有的 `.epub` 或 `.txt` 文件；
+1. 点右下角「导入书籍」（横屏时在顶栏），选择你合法拥有的 `.epub`、`.txt`、`.html` / `.htm` / `.xhtml`、`.md` / `.markdown`、`.docx`、`.fb2` 或 `.rtf` 文件；
 2. 书会以书脊的形式出现在书架上，点书脊抽书、翻开阅读；
 3. 阅读时点页面左/右 28% 翻页，或按住拖动跟手翻页；点中间显示/隐藏工具栏；
 4. 底栏可打开目录、进度、书签、设置；顶栏耳机图标进入「听书模式」（老式木质收音机界面）：声线台自建角色、选预设音色，点一句台词直接绑符号特征（如 `（）`、`「」`、`系统：`），全书同特征句子一起换声；
@@ -228,8 +230,9 @@ flutter build web --release
 ## 已知限制与路线图
 
 - **签名**：目前发布的 APK 使用 Android debug 签名，适合个人安装体验，正式上架前需换成正式签名；仅提供 arm64 版本。
-- **真机数据**：逻辑层与布局有 375 项自动化测试覆盖，但连续翻页帧率、耗电、音频延迟、触觉与听书云端实听仍缺少系统性的真机测量报告。
+- **真机数据**：逻辑层与布局有 407 项自动化测试覆盖，但连续翻页帧率、耗电、音频延迟、触觉与听书云端实听仍缺少系统性的真机测量报告。
 - **复杂 EPUB**：原始 CSS 布局、竖排、注音尚未完整适配。
+- **新格式只导文字**：HTML、Markdown、DOCX、FB2、RTF 不导入图片与封面（EPUB 的封面与插图照常）；DOCX 复杂排版会退化为段落 + 标题；暂不支持 MOBI / AZW3 / PDF / CBZ。
 - **少量长帧**：合书约 90 ms 的单帧与交接帧约 40 ms 仍可继续优化。
 - **后续方向**：批注与长按选字、更多排版选项、更完整的 EPUB 样式支持、真机性能基线。
 
@@ -237,11 +240,11 @@ flutter build web --release
 
 | 项目 | 现状 |
 | --- | --- |
-| 自动化测试 | `flutter test`：**374 通过 / 1 跳过**（跳过项依赖不随仓库分发的私人样书） |
+| 自动化测试 | `flutter test`：**407 通过 / 1 跳过**（跳过项依赖不随仓库分发的私人样书） |
 | 静态检查 | `flutter analyze`：**0 error / 0 warning / 0 info** |
 | 网络用途 | 仅听书云端神经音色（Edge TTS）使用网络；云端失败自动退回本机 TTS，阅读本身不联网 |
 | Android 权限 | `INTERNET`（云端音色）、`TTS_SERVICE` 查询（系统语音引擎） |
-| 安装包 | APK 约 38 MB（arm64）；Windows 免安装压缩包约 31 MB |
+| 安装包 | APK 约 39 MB（arm64）；Windows 免安装压缩包约 36 MB |
 
 更多设计说明：[设计原则](docs/DESIGN_PHILOSOPHY.md)、[动画与细节手册](docs/ANIMATION_PLAYBOOK.md)、[性能审计](docs/PERF_AUDIT.md)、[架构](docs/ARCHITECTURE.md)。
 

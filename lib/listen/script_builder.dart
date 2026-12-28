@@ -355,13 +355,19 @@ List<List<_Frame>> _stacksAtSpanLeads(
     String text, List<_Span> spans, List<_PairToken> tokens) {
   final result = List<List<_Frame>>.filled(spans.length, const [], growable: false);
   if (spans.isEmpty) return result;
+  // 非括号位置占 99% 以上：先按「首码元」过滤，只有可能是括号开头时才逐个
+  // startsWith。原来每个字符都要对 tokens 里十几个符号各 startsWith 一遍。
+  final openFirstUnits = <int>{
+    for (final t in tokens)
+      if (t.left.isNotEmpty) t.left.codeUnitAt(0),
+  };
   final stack = <_Frame>[];
   var si = 0;
   final n = text.length;
   var i = 0;
   while (i < n && si < spans.length) {
     // 段落结束清空括号栈，避免一个漏写闭合符号污染后面整本书。
-    if (text[i] == '\n') {
+    if (text.codeUnitAt(i) == 0x0A) {
       stack.clear();
       i++;
       continue;
@@ -382,12 +388,14 @@ List<List<_Frame>> _stacksAtSpanLeads(
     }
     // 2. 再看是否有开括号（单双引号 " 对称：栈顶已是 " 时上面第 1 步已闭合）
     var matchedOpen = false;
-    for (final t in tokens) {
-      if (text.startsWith(t.left, i)) {
-        stack.add(_Frame(t.left, t.right));
-        i += t.left.length;
-        matchedOpen = true;
-        break;
+    if (openFirstUnits.contains(text.codeUnitAt(i))) {
+      for (final t in tokens) {
+        if (text.startsWith(t.left, i)) {
+          stack.add(_Frame(t.left, t.right));
+          i += t.left.length;
+          matchedOpen = true;
+          break;
+        }
       }
     }
     if (!matchedOpen) i++;

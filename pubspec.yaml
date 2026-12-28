@@ -1,7 +1,7 @@
 name: paper_book_reader
 description: 极致模拟真实纸质书的阅读 App。真实感优先于功能丰富。
 publish_to: 'none'
-version: 1.0.14+32
+version: 1.0.15+33
 
 environment:
   sdk: ^3.13.0
@@ -17,6 +17,8 @@ dependencies:
   audioplayers: ^6.1.0
   archive: ^3.6.1
   xml: ^6.5.0
+  # HTML 导入用的容错 DOM 解析器（纯 Dart，之前已作为传递依赖在 lock 里）
+  html: ^0.15.7
   # 纯 Dart 的 GBK 解码；Dart 标准库只有 UTF-8/UTF-16/Latin1
   gbk_codec: ^0.4.0
   characters: ^1.3.0

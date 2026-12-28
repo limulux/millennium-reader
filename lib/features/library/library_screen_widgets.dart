@@ -133,7 +133,8 @@ class _EmptyShelf extends StatelessWidget {
             style: theme.titleStyle.copyWith(
                 color: foreground.withValues(alpha: .9), fontSize: 19)),
         const SizedBox(height: 6),
-        Text('导入 EPUB 或 TXT，从第一本开始',
+        Text('支持 EPUB / TXT / HTML / Markdown / DOCX / FB2 / RTF',
+            textAlign: TextAlign.center,
             style: TextStyle(
                 color: foreground.withValues(alpha: .55), fontSize: 12.5)),
         const SizedBox(height: 20),

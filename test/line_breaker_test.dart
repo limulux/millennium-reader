@@ -110,4 +110,20 @@ void main() {
   test('空段落返回空列表', () {
     expect(breaker.breakParagraph('', maxWidth: maxWidth), isEmpty);
   });
+
+  test('相同 TextStyle 的 GlyphMetrics 跨实例共享字形宽度缓存', () {
+    const style = TextStyle(fontSize: 23.5, height: 1.5);
+    final a = GlyphMetrics(style: style);
+    final w = a.advanceOf('测');
+    expect(a.cacheSize, 1);
+
+    // 同值样式的新实例直接复用同一张表：不用重新 layout 就知道宽度
+    final b = GlyphMetrics(style: const TextStyle(fontSize: 23.5, height: 1.5));
+    expect(b.cacheSize, 1);
+    expect(b.advanceOf('测'), w);
+
+    // 不同样式是独立的表，不会串用别的字号的宽度
+    final c = GlyphMetrics(style: const TextStyle(fontSize: 23.5, height: 1.6));
+    expect(c.cacheSize, 0);
+  });
 }

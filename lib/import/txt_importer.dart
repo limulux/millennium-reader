@@ -57,20 +57,142 @@ ParsedBook parseTxt(
   int fallbackChapterChars = 4000,
 }) {
   final decoded = decodeText(bytes);
-  final text = _normalize(decoded.text);
+  return parsePlainText(
+    decoded.text,
+    fallbackTitle: fallbackTitle,
+    fallbackChapterChars: fallbackChapterChars,
+    encoding: decoded.encoding,
+  );
+}
+
+/// 把已经解码好的纯文本切成章节（TXT，以及 HTML / Markdown / DOCX / RTF
+/// 转成纯文本后的共用出口）。
+ParsedBook parsePlainText(
+  String raw, {
+  required String fallbackTitle,
+  String? title,
+  String? author,
+  TextEncoding? encoding,
+  int fallbackChapterChars = 4000,
+}) {
+  final text = _normalize(raw);
 
   final chapters =
       _splitByHeading(text) ?? _splitByLength(text, fallbackChapterChars);
 
   final totalChars = chapters.fold<int>(0, (sum, c) => sum + c.content.length);
+  final fixedTitle = title?.trim() ?? '';
 
   return ParsedBook(
-    title: _guessTitle(text) ?? fallbackTitle,
-    author: '',
+    title: fixedTitle.isNotEmpty ? fixedTitle : (_guessTitle(text) ?? fallbackTitle),
+    author: (author ?? '').trim(),
     chapters: chapters,
     totalChars: totalChars,
-    encoding: decoded.encoding,
+    encoding: encoding,
   );
+}
+
+/// 段落 / 标题块：HTML、Markdown、DOCX 解析出来的中间结果。
+class TextBlock {
+  const TextBlock(this.text, {this.headingLevel = 0});
+
+  final String text;
+
+  /// 0 = 正文段落；1–6 = 1–6 级标题。
+  final int headingLevel;
+}
+
+/// 把块序列组装成书。
+///
+/// - 有 ≥2 个 1–3 级标题块 → 按标题块切章（第一个标题前的内容作「前言」）；
+/// - 否则拼成纯文本，走 [parsePlainText] 的「第X章」正则 / 按字数切分。
+ParsedBook parseBlocks(
+  List<TextBlock> blocks, {
+  required String fallbackTitle,
+  String? title,
+  String? author,
+  TextEncoding? encoding,
+  int fallbackChapterChars = 4000,
+}) {
+  final headingCount = blocks
+      .where((b) => b.headingLevel >= 1 && b.headingLevel <= 3)
+      .length;
+  List<ChapterDraft>? split;
+  if (headingCount >= 2) {
+    split = _splitByBlocks(blocks);
+  } else if (headingCount == 1) {
+    // 只有一个标题块：如果拼出来的文本里能按「第X章」切出多章，就走文本切分；
+    // 否则（单节的 FB2、只有一个 <h1> 的短网页等）这个唯一标题就作章节标题。
+    final plain = blocks.map((b) => b.text).join('\n');
+    final byHeading = _splitByHeading(_normalize(plain));
+    if (byHeading != null && byHeading.length >= 2) {
+      split = null;
+    } else {
+      split = _splitByBlocks(blocks, allowSingle: true);
+    }
+  }
+  if (split == null) {
+    return parsePlainText(
+      blocks.map((b) => b.text).join('\n'),
+      fallbackTitle: fallbackTitle,
+      title: title,
+      author: author,
+      encoding: encoding,
+      fallbackChapterChars: fallbackChapterChars,
+    );
+  }
+  final totalChars = split.fold<int>(0, (sum, c) => sum + c.content.length);
+  final fixedTitle = title?.trim() ?? '';
+  return ParsedBook(
+    title: fixedTitle.isNotEmpty ? fixedTitle : fallbackTitle,
+    author: (author ?? '').trim(),
+    chapters: split,
+    totalChars: totalChars,
+    encoding: encoding,
+  );
+}
+
+/// 按「1–3 级标题块」切章。默认要求 ≥2 个标题块；[allowSingle] 时唯一标题也成章。
+List<ChapterDraft>? _splitByBlocks(List<TextBlock> blocks,
+    {bool allowSingle = false}) {
+  bool isHeading(TextBlock b) => b.headingLevel >= 1 && b.headingLevel <= 3;
+  final headingCount = blocks.where(isHeading).length;
+  if (headingCount < 2 && !(allowSingle && headingCount == 1)) return null;
+
+  final chapters = <ChapterDraft>[];
+  final firstHeading = blocks.indexWhere(isHeading);
+  final preface = blocks
+      .sublist(0, firstHeading)
+      .map((b) => b.text.trim())
+      .where((t) => t.isNotEmpty)
+      .join('\n')
+      .trim();
+  if (preface.isNotEmpty) {
+    chapters.add(ChapterDraft(index: 0, title: '前言', content: preface));
+  }
+
+  var i = firstHeading;
+  while (i < blocks.length) {
+    final heading = blocks[i];
+    final buf = StringBuffer();
+    var j = i + 1;
+    while (j < blocks.length && !isHeading(blocks[j])) {
+      final t = blocks[j].text.trim();
+      if (t.isNotEmpty) {
+        if (buf.isNotEmpty) buf.write('\n');
+        buf.write(t);
+      }
+      j++;
+    }
+    final title = heading.text.trim();
+    chapters.add(ChapterDraft(
+      index: chapters.length,
+      title: title.isEmpty ? '第 ${chapters.length + 1} 章' : title,
+      content: buf.toString(),
+    ));
+    i = j;
+  }
+  return chapters.isEmpty ? null : chapters;
 }
 
 /// 统一换行、去掉 BOM 残留与多余空行。

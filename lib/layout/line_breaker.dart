@@ -60,17 +60,44 @@ class LineDraft {
 /// 性能关键：断行需要每个字符的 advance。逐字符 layout 一次 TextPainter 是
 /// O(n) 次布局，1 万字会超时；这里按 grapheme cluster 缓存，同一本书里
 /// 常用字只有几千个，之后断行退化成纯加法。
+///
+/// 1.0.14 性能补丁：缓存按 TextStyle 跨 [GlyphMetrics] 实例共享。
+/// 原来每次 `Paginator.paginate` 都新建一个 GlyphMetrics 和一张空表，
+/// 每开一个新章节 / 改一次字号就要把本章所有不同字形重新 TextPainter.layout
+/// 一遍（实测占 1.2 万字章节分页耗时的大头）。共享后同一样式只需测一次。
 class GlyphMetrics {
-  GlyphMetrics({required this._style});
+  GlyphMetrics({required this._style}) : _cache = _sharedAdvanceCache(_style);
 
   final TextStyle _style;
-  final Map<String, double> _cache = <String, double>{};
+  final Map<String, double> _cache;
   final TextPainter _probe =
       TextPainter(textDirection: TextDirection.ltr, maxLines: 1);
+
+  /// 共享 advance 表的上限：最多保留几套不同样式，单表最多几条。
+  /// 超出时丢弃最旧的一套 / 整表清空重来，避免无限增长。
+  static const int _maxSharedStyles = 16;
+  static const int _maxClustersPerStyle = 8192;
+  static final Map<TextStyle, Map<String, double>> _sharedAdvances =
+      <TextStyle, Map<String, double>>{};
+
+  static Map<String, double> _sharedAdvanceCache(TextStyle style) {
+    final hit = _sharedAdvances.remove(style);
+    if (hit != null) {
+      _sharedAdvances[style] = hit; // 命中移到末尾 = LRU
+      return hit;
+    }
+    final fresh = <String, double>{};
+    _sharedAdvances[style] = fresh;
+    while (_sharedAdvances.length > _maxSharedStyles) {
+      _sharedAdvances.remove(_sharedAdvances.keys.first);
+    }
+    return fresh;
+  }
 
   double advanceOf(String cluster) {
     final hit = _cache[cluster];
     if (hit != null) return hit;
+    if (_cache.length >= _maxClustersPerStyle) _cache.clear();
     _probe.text = TextSpan(text: cluster, style: _style);
     _probe.layout(maxWidth: double.infinity);
     final w = _probe.width;
@@ -130,10 +157,14 @@ class LineBreaker {
     final n = clusters.length;
     if (n == 0) return;
 
-    // grapheme 索引 → UTF-16 偏移
+    // grapheme 索引 → UTF-16 偏移；顺带做非 CJK 前缀计数，
+    // 让「这一行含不含西文/数字」的判断从逐行扫描降为 O(1)（见 _shrinkToFit/_build）。
     final offsets = List<int>.filled(n + 1, 0);
+    final nonCjkPrefix = List<int>.filled(n + 1, 0);
     for (var k = 0; k < n; k++) {
       offsets[k + 1] = offsets[k] + clusters[k].length;
+      nonCjkPrefix[k + 1] =
+          nonCjkPrefix[k] + (Kinsoku.isCjk(clusters[k]) ? 0 : 1);
       if (k > 0 && k % 4096 == 0) yield null;
     }
 
@@ -147,6 +178,8 @@ class LineBreaker {
       out.add(_build(
         clusters,
         offsets,
+        nonCjkPrefix,
+        text,
         lineStart,
         end,
         maxWidth,
@@ -216,7 +249,9 @@ class LineBreaker {
       // 如果留给 _build 去回退，主循环仍按原 breakAt 前进，被回退的字会被跳过。
       if (verifyWithTextPainter) {
         breakAt = _shrinkToFit(
-          clusters,
+          offsets,
+          nonCjkPrefix,
+          text,
           lineStart,
           breakAt,
           maxWidth,
@@ -245,28 +280,29 @@ class LineBreaker {
   ///
   /// 只在这里回退：返回值同时用于 emit 与主循环推进，保证不丢字。
   int _shrinkToFit(
-    List<String> clusters,
+    List<int> offsets,
+    List<int> nonCjkPrefix,
+    String source,
     int start,
     int end,
     double maxWidth,
     double firstLineIndent,
     bool isFirst,
   ) {
-    var hasNonCjk = false;
-    for (var k = start; k < end; k++) {
-      if (!Kinsoku.isCjk(clusters[k])) {
-        hasNonCjk = true;
-        break;
-      }
-    }
-    if (!hasNonCjk) return end;
+    // 纯 CJK 行：逐字 advance 求和已足够准，不必 TextPainter 复核。
+    // 用前缀计数 O(1) 判断，替代原来的逐行扫描。
+    if (nonCjkPrefix[end] - nonCjkPrefix[start] == 0) return end;
 
     final lineIndent = isFirst ? firstLineIndent : 0.0;
     var e = end;
-    var measured = metrics.measureLine(clusters.sublist(start, e).join());
+    // 用原文 substring 取这一行：与原 clusters.sublist(start, e).join() 字符
+    // 完全相同，但不必每次复核都分配子列表再逐簇拼串。
+    var measured =
+        metrics.measureLine(source.substring(offsets[start], offsets[e]));
     while (lineIndent + measured > maxWidth + 0.5 && e - start > 1) {
       e--;
-      measured = metrics.measureLine(clusters.sublist(start, e).join());
+      measured =
+          metrics.measureLine(source.substring(offsets[start], offsets[e]));
     }
     return e;
   }
@@ -274,6 +310,8 @@ class LineBreaker {
   LineDraft _build(
     List<String> clusters,
     List<int> offsets,
+    List<int> nonCjkPrefix,
+    String source,
     int start,
     int end,
     double maxWidth,
@@ -282,19 +320,19 @@ class LineBreaker {
   ) {
     final e = end;
     final lineIndent = isFirst ? indent : 0.0;
-    var textWidth = 0.0;
-    var needsVerify = false;
-    final buffer = StringBuffer();
-    for (var k = start; k < e; k++) {
-      final c = clusters[k];
-      buffer.write(c);
-      textWidth += metrics.advanceOf(c);
-      if (!Kinsoku.isCjk(c)) needsVerify = true;
-    }
-    final text = buffer.toString();
+    final text = source.substring(offsets[start], offsets[e]);
+    final needsVerify = nonCjkPrefix[e] != nonCjkPrefix[start];
 
-    // 含西文时宽度以实测为准（不回退，回退已在 _shrinkToFit 里完成）
-    final measuredWidth = needsVerify ? metrics.measureLine(text) : textWidth;
+    var measuredWidth = 0.0;
+    if (needsVerify) {
+      // 含西文时宽度以实测为准（不回退，回退已在 _shrinkToFit 里完成）
+      measuredWidth = metrics.measureLine(text);
+    } else {
+      // 纯 CJK：逐字 advance 求和（累加顺序与旧实现一致，保证浮点结果不变）
+      for (var k = start; k < e; k++) {
+        measuredWidth += metrics.advanceOf(clusters[k]);
+      }
+    }
 
     // 悬挂宽度 = 含缩进后超出右边界的部分
     final total = lineIndent + measuredWidth;

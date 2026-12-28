@@ -64,7 +64,7 @@ Web 端书库保存在浏览器 IndexedDB，偏好与进度保存在 localStorag
 ## 测试
 
 ```powershell
-flutter test                 # 312 通过 / 1 跳过
+flutter test                 # 407 通过 / 1 跳过
 flutter analyze              # 0 error / 0 warning / 0 info
 ```
 

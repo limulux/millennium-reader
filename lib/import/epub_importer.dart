@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -6,6 +5,8 @@ import 'package:archive/archive.dart';
 import 'package:xml/xml.dart';
 
 import '../layout/layout_types.dart' show kImagePlaceholder;
+import 'encoding_detector.dart' show decodeMarkupText;
+import 'html_entities.dart' show decodeHtmlEntities;
 import 'txt_importer.dart' show ChapterDraft, ParsedBook;
 import 'image_header_size.dart';
 
@@ -73,8 +74,10 @@ Future<ParsedEpub> parseEpub(
   if (containerFile == null) {
     throw const FormatException('EPUB 缺少 META-INF/container.xml');
   }
+  // 按 BOM / XML 声明的 encoding / <meta charset> 解码（以前一律按 UTF-8，
+  // 声明了 GBK 或 UTF-16 的 EPUB 会整本乱码）。
   final containerDoc = XmlDocument.parse(
-      utf8.decode(_bytesOf(containerFile), allowMalformed: true));
+      decodeMarkupText(_bytesOf(containerFile)).text);
   final rootfiles = containerDoc.findAllElements('rootfile', namespace: '*');
   if (rootfiles.isEmpty) {
     throw const FormatException('container.xml 中没有 rootfile');
@@ -89,8 +92,7 @@ Future<ParsedEpub> parseEpub(
   if (opfFile == null) {
     throw FormatException('找不到 OPF 文件: $opfPath');
   }
-  final opf =
-      XmlDocument.parse(utf8.decode(_bytesOf(opfFile), allowMalformed: true));
+  final opf = XmlDocument.parse(decodeMarkupText(_bytesOf(opfFile)).text);
   final opfDir = opfPath.contains('/')
       ? opfPath.substring(0, opfPath.lastIndexOf('/'))
       : '';
@@ -168,7 +170,7 @@ Future<ParsedEpub> parseEpub(
           lower.endsWith('.html') ||
           lower.endsWith('.htm')) {
         // 封面页：只有当这一页确实只放了一张图、且几乎没有正文时才认。
-        final html = utf8.decode(_bytesOf(file), allowMalformed: true);
+        final html = decodeMarkupText(_bytesOf(file)).text;
         final stripped = _stripNonContent(html);
         final srcs = <String>[
           for (final m in RegExp(r'''<img[^>]*src=["']([^"']+)["']''',
@@ -220,7 +222,7 @@ Future<ParsedEpub> parseEpub(
     final file = find(path);
     if (file == null) continue;
 
-    final html = utf8.decode(_bytesOf(file), allowMalformed: true);
+    final html = decodeMarkupText(_bytesOf(file)).text;
     final pendingImages = <String>[];
     final text = _htmlToText(
       html,
@@ -443,6 +445,8 @@ String _htmlToText(
     RegExp(r'</(p|div|h[1-6]|li|tr|blockquote|section)>', caseSensitive: false),
     '\n',
   );
+  // 表格单元格之间留一个空格，不要粘成「甲乙丙丁」
+  s = s.replaceAll(RegExp(r'</t[dh]>', caseSensitive: false), ' ');
   s = s.replaceAll(RegExp(r'<br\s*/?>', caseSensitive: false), '\n');
   s = s.replaceAll(RegExp(r'<[^>]+>'), '');
   s = _decodeEntities(s);
@@ -458,22 +462,4 @@ String _htmlToText(
   return lines.join('\n');
 }
 
-String _decodeEntities(String input) {
-  var s = input;
-  s = s
-      .replaceAll('&nbsp;', ' ')
-      .replaceAll('&amp;', '&')
-      .replaceAll('&lt;', '<')
-      .replaceAll('&gt;', '>')
-      .replaceAll('&quot;', '"')
-      .replaceAll('&apos;', "'");
-  s = s.replaceAllMapped(RegExp(r'&#(\d+);'), (m) {
-    final code = int.tryParse(m.group(1)!);
-    return code == null ? m.group(0)! : String.fromCharCode(code);
-  });
-  s = s.replaceAllMapped(RegExp(r'&#x([0-9a-fA-F]+);'), (m) {
-    final code = int.tryParse(m.group(1)!, radix: 16);
-    return code == null ? m.group(0)! : String.fromCharCode(code);
-  });
-  return s;
-}
+String _decodeEntities(String input) => decodeHtmlEntities(input);
