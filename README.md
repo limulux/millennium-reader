@@ -244,7 +244,7 @@ flutter build web --release
 | 静态检查 | `flutter analyze`：**0 error / 0 warning / 0 info** |
 | 网络用途 | 仅听书云端神经音色（Edge TTS）使用网络；云端失败自动退回本机 TTS，阅读本身不联网 |
 | Android 权限 | `INTERNET`（云端音色）、`TTS_SERVICE` 查询（系统语音引擎） |
-| 安装包 | APK 约 39 MB（arm64）；Windows 免安装压缩包约 36 MB |
+| 安装包 | APK 约 39 MB（arm64）；Windows 免安装压缩包约 30 MB（不含任何书籍，首次启动为空书架） |
 
 更多设计说明：[设计原则](docs/DESIGN_PHILOSOPHY.md)、[动画与细节手册](docs/ANIMATION_PLAYBOOK.md)、[性能审计](docs/PERF_AUDIT.md)、[架构](docs/ARCHITECTURE.md)。
 
